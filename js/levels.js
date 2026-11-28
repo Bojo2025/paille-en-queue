@@ -1,4 +1,4 @@
-// PAILLE-EN-QUEUE - the six levels: meta data (names, perks, colours) and seeded generators that lay out
+// PAILLE-EN-QUEUE - the first six levels: meta data (names, perks, colours) and seeded generators that lay out
 // every fish, obstacle and set-piece along the flight. World units: the play field is 540 tall, the sea
 // surface is at y=470, x grows to the right (the bird flies right).
 (function () {
@@ -137,7 +137,7 @@
       n++;
     }
     g.tip(5000, L.tips[2]);
-    g.tip(7000, L.tips[3]);
+    g.tip(6000, L.tips[3]);
     g.call(20500, 'Ile Plate!', 'bell');
     return g.out;
   };
@@ -161,7 +161,7 @@
       if (r() < 0.6) g.fishArc(x2 + 500, 3, B(r, 250, 340));
     }
     golf(27000, 32500);
-    for (var x4 = 27400; x4 < 32500; x4 += 1800) g.add({ type: 'banana', x: x4, vx: -60, per: 2.2, ph: 0 });
+    for (var x4 = 20400; x4 < 26600; x4 += 1800) g.add({ type: 'banana', x: x4, vx: -60, per: 2.2, ph: 0 });
     // rain squall finale
     g.call(33000, 'Lapli pe vini!', 'thunder');
     g.tip(33300, L.tips[3]);

@@ -55,7 +55,7 @@
     len: 60000, speed0: 308, speed1: 344, perk: 'starnav', water: ['#2a6fc0', '#174e94', '#0a2c60'] });
   lv({ id: 18, name: 'Saint-Brandon - the cyclone', short: 'Saint-Brandon', kicker: 'LEVEL 18 - FINALE: THE CYCLONE', bg: 'bg18', music: 'storm', amb: 'storm',
     theme: 'The final boss: a cyclone over the Cargados Carajos reef. Survive the rain bands and lightning, the rotating eyewall, rest in the calm eye, then escape using every skill you have.',
-    tips: ['PHASE 1: a white preview line = where lightning will strike', 'PHASE 2: the eyewall wind swings you up and down; debris orbits', 'PHASE 3: the calm eye - feed and rest', 'ESCAPE: everything at once'],
+    tips: ['PHASE 1: a white preview line = where lightning will strike', 'PHASE 2: the eyewall wind swings you up and down; debris orbits', 'PHASE 3: the calm eye - feed and rest', 'PHASE 4: ESCAPE - everything at once'],
     len: 62000, speed0: 312, speed1: 352, perk: 'legend', water: ['#3e6a6a', '#2a4c50', '#152c30'] });
   // region music for the earlier levels
   L[0].music = 'day'; L[1].music = 'day'; L[2].music = 'lagoon'; L[3].music = 'lagoon';
@@ -198,7 +198,7 @@
       }
     }
     pod(1000, 9000, 900, 0.15, 0.2);
-    g.tip(1400, LL.tips[0]); g.tip(5000, LL.tips[3]);
+    g.tip(5000, LL.tips[3]);
     g.call(8800, 'Lamare pe bese!', 'bell'); g.tip(9100, LL.tips[1]);
     pod(9000, 22000, 850, 0.45, 0.3);
     g.tip(12000, LL.tips[2]);
@@ -252,8 +252,8 @@
       }
     }
     phase(900, 12000, 0.15, 0.35);
-    g.tip(1300, LL.tips[1]); g.tip(6000, LL.tips[3]);
-    g.call(12200, 'Bann rival!', 'call'); g.tip(12400, LL.tips[2]);
+    g.tip(1500, LL.tips[3]); g.tip(3000, LL.tips[1]);
+    g.call(4300, 'Bann rival!', 'call'); g.tip(4500, LL.tips[2]);
     phase(12500, 30000, 0.5, 0.5);
     phase(30500, 43000, 0.7, 0.65);
     g.call(43200, 'Dernie parad!', 'style');
@@ -296,7 +296,7 @@
       }
     }
     run(800, 10000, 0.15);
-    g.tip(3000, LL.tips[1]); g.tip(3700, LL.tips[2]); g.tip(8000, LL.tips[3]);
+    g.tip(3000, LL.tips[1]); g.tip(5400, LL.tips[2]); g.tip(8000, LL.tips[3]);
     run(10000, 30000, 0.32);
     run(30000, 45000, 0.45);
     g.call(45200, 'Bann fregat!', 'steal');
@@ -314,7 +314,13 @@
       if (r() < 0.25) g.add({ type: 'cloud', x: x + 1200, y: B(r, 80, 200), w: B(r, 140, 200) });
     }
     for (var s = 5000; s < 30000; s += 5200) { school(s, 12); g.call(s - 300, 'Pwason volan!', 'fish'); }
-    g.tip(1300, LL.tips[0]); g.tip(4700, LL.tips[1]);
+    // rogue swells: the midday half used to have nothing at sea level, so a bird skimming the water was never hurt
+    var rs = PL.rng(1717 + 7), first = true;
+    for (var wx = 3600; wx < 29500; wx += B(rs, 2300, 3300)) {
+      if (first) { g.call(wx - 900, 'Gro lavag!', 'wave'); first = false; }
+      g.add({ type: 'bigwave', x: wx, vx: 120, H: B(rs, 105, 150), Lw: 460, seed: rs() * 6 });
+    }
+    g.tip(4700, LL.tips[1]);
     g.call(30200, 'Lanwit lor losean...', 'bell'); g.tip(31200, LL.tips[2]); g.tip(33500, LL.tips[3]);
     var n = 0;
     for (var gx = 33000; gx < 59000; gx += B(r, 1700, 2100) - Math.min(500, n * 40)) {
@@ -329,9 +335,12 @@
     LL.phases = [0, 0.3, 0.58, 0.72];
     g.call(140, 'Siklonn!', 'thunder'); g.tip(260, LL.tips[0]);
     // phase 1: rain bands + lightning
+    var bn = 0, dn = 0;
     g.add({ type: 'rain', x0: 400, x1: len * 0.58 });
     for (var x = 1500; x < len * 0.3; x += B(r, 700, 950)) {
-      g.add({ type: 'bolt', x: x, yEnd: r() < 0.5 ? B(r, 230, 320) : B(r, 340, 400), lead: B(r, 1.35, 1.6) });
+      var yE = r() < 0.5 ? B(r, 230, 320) : B(r, 340, 400), ld = B(r, 1.35, 1.6);
+      if (bn++ % 3 === 2) g.add({ type: 'bigwave', x: x, vx: 140, H: 105 + (yE - 230) * 0.3, Lw: 460, seed: yE }); // low storm swell: a bird skimming the sea is no longer safe
+      else g.add({ type: 'bolt', x: x, yEnd: yE, lead: ld });
       if (r() < 0.5) g.add({ type: 'cloud', x: x + 380, y: B(r, 40, 120), w: B(r, 150, 210) });
       g.fishArc(x + 450, 3, B(r, 360, 420));
     }
@@ -340,7 +349,8 @@
     g.call(e0 - 200, 'Miray siklonn!', 'wind'); g.tip(e0, LL.tips[1]);
     g.add({ type: 'eyewall', x0: e0, x1: e1 });
     for (var x2 = e0 + 900; x2 < e1 - 600; x2 += B(r, 1100, 1400)) {
-      g.add({ type: 'debris', x: x2, y: B(r, 200, 300), R: B(r, 110, 160), n: 3 + (r() * 2 | 0), w: B(r, 1.4, 2.0) * (r() < 0.5 ? 1 : -1), seed: r() * 6 });
+      var dy = B(r, 200, 300); if (dn++ % 2) dy = 330 + (dy - 200) * 0.5; // every other orbit hangs low (y 330-380) and sweeps the sea surface
+      g.add({ type: 'debris', x: x2, y: dy, R: B(r, 110, 160), n: 3 + (r() * 2 | 0), w: B(r, 1.4, 2.0) * (r() < 0.5 ? 1 : -1), seed: r() * 6 });
       g.fishArc(x2 + 600, 3, B(r, 250, 330)); g.fishArc(x2 + 150, 2, B(r, 380, 420));
     }
     // phase 3: the calm eye
@@ -356,7 +366,7 @@
       var k = r();
       if (k < 0.35) g.add({ type: 'bigwave', x: x4, vx: 140, H: B(r, 170, 230), Lw: 480, seed: r() * 6 });
       else if (k < 0.65) g.add({ type: 'bolt', x: x4, yEnd: B(r, 240, 330), lead: 1.45 });
-      else if (k < 0.85) g.add({ type: 'debris', x: x4, y: B(r, 210, 290), R: 120, n: 3, w: 1.7, seed: r() * 6 });
+      else if (k < 0.85) g.add({ type: 'debris', x: x4, y: B(r, 210, 290) + (dn++ % 2 ? 110 : 0), R: 120, n: 3, w: 1.7, seed: r() * 6 });
       else g.add({ type: 'gust', x0: x4, x1: x4 + 600, f: (r() < 0.5 ? -1 : 1) * 800 });
       g.fishArc(x4 + 700, 3, B(r, 250, 330)); g.fishArc(x4 + 250, 2, B(r, 380, 420));
     }
