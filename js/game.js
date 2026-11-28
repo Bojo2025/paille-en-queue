@@ -18,7 +18,9 @@
   function loadSave() {
     try { save = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { save = null; }
     if (!save || typeof save !== 'object') save = {};
-    save.unlocked = save.unlocked || 1; save.best = save.best || {}; save.perks = save.perks || [];
+    // Fresh players start with levels 1-4 unlocked. Existing saves that already have more stay as they are;
+    // older saves that only had 1-3 unlocked are raised to 4 so the first four are always available.
+    save.unlocked = Math.max(save.unlocked || 0, 4); save.best = save.best || {}; save.perks = save.perks || [];
     if (save.vibe === undefined) save.vibe = true; if (save.mute === undefined) save.mute = false;
   }
   function writeSave() { try { localStorage.setItem(SKEY, JSON.stringify(save)); } catch (e) {} }
