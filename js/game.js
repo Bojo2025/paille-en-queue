@@ -15,12 +15,13 @@
 
   // ---------------- save ----------------
   var SKEY = 'pq_save_v1', save;
+  var START_LEVELS = 4; // levels 1-4 are open from the start; their moves (Fish Sense, Dive, Slipstream Pro, Glide) are granted to every run so those levels play as designed
   function loadSave() {
     try { save = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { save = null; }
     if (!save || typeof save !== 'object') save = {};
     // Fresh players start with levels 1-4 unlocked. Existing saves that already have more stay as they are;
     // older saves that only had 1-3 unlocked are raised to 4 so the first four are always available.
-    save.unlocked = Math.max(save.unlocked || 0, 4); save.best = save.best || {}; save.perks = save.perks || [];
+    save.unlocked = Math.max(save.unlocked || 0, START_LEVELS); save.best = save.best || {}; save.perks = save.perks || [];
     if (save.vibe === undefined) save.vibe = true; if (save.mute === undefined) save.mute = false;
   }
   function writeSave() { try { localStorage.setItem(SKEY, JSON.stringify(save)); } catch (e) {} }
@@ -71,7 +72,9 @@
     var L = LEVELS[n - 1]; L.ground = []; L.raceEnd = 0;
     var ents = PL.GEN[n]().map(function (o, i) { o.id = i; return o; });
     var perks = save.perks.slice();
-    if (QLEVEL || DEMO) LEVELS.forEach(function (l2, i) { if (i < n - 1 && perks.indexOf(l2.perk) < 0) perks.push(l2.perk); });
+    // moves of the open-from-the-start levels are always available (a fresh player on level 3 can DIVE); later levels
+    // unlock their moves by finishing them in order, exactly as before. ?level=N and demo grant every earlier move.
+    LEVELS.forEach(function (l2, i) { if (i < n - 1 && (QLEVEL || DEMO || i < START_LEVELS) && perks.indexOf(l2.perk) < 0) perks.push(l2.perk); });
     var maxS = perks.indexOf('guard') >= 0 ? 5 : 4;
     G = {
       n: n, L: L, t: 0, camX: 0, bx: 0, by: 250, vy: 0, speed: L.speed0, baseSpeed: L.speed0, prog: 0,
@@ -103,7 +106,12 @@
   function feathers(x, y) { for (var i = 0; i < 7; i++) part(x, y, (Math.random() - 0.7) * 220, (Math.random() - 0.6) * 200, 1.4, '#ffffff', 7, 'feather'); }
   function sparkle(x, y, col, n) { for (var i = 0; i < (n || 8); i++) { var a = Math.random() * 6.28, v = 60 + Math.random() * 140; part(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.5, col || '#fff6a8', 3, 'spark'); } }
   function pop(x, y, text, col, size) { G.pops.push({ x: x, y: y, text: text, col: col || '#fff', size: size || 20, life: 1.1 }); }
-  function banner(text, sub, col) { G.banner = { text: text, sub: sub || '', col: col || '#fff', life: 2.0 }; }
+  // banners queue instead of overwriting each other: the current one is kept for at least 1.2 s
+  function banner(text, sub, col) {
+    var b = { text: text, sub: sub || '', col: col || '#fff', life: 2.0 };
+    if (G.banner && G.banner.life > 0.8 && G.banner.text !== text) { G.bq = G.bq || []; if (G.bq.length < 3) G.bq.push(b); return; }
+    G.banner = b;
+  }
 
   // ---------------- scoring ----------------
   function multFor(ch) { return Math.min(8, 1 + Math.floor(ch / 3)); }
@@ -131,7 +139,7 @@
   }
   function hit(why) {
     if (G.inv > 0 || G.burstT > 0) return;
-    if (G.rollT > 0) { pop(G.bx, G.by - 30, 'Dodge!', '#9ff0ff', 18); return; }
+    if (G.rollT > 0) { G.inv = Math.max(G.inv, G.rollT + 0.2); pop(G.bx, G.by - 30, 'Dodge!', '#9ff0ff', 18); AU.sfx('whoosh'); return; } // one dodge: grace lasts the roll + 0.2 s, so no per-frame spam and no parking inside rock
     G.hits++; G.chain = 0; G.mult = 1; G.comboT = 0; AU.setIntensity(1); (G.hitLog = G.hitLog || []).push((G.lastHitType || why || '?') + '@' + Math.round(G.bx) + ',' + Math.round(G.by)); G.lastHitType = null;
     G.inv = 1.6; G.hitSlow = 1.2; G.shake = 0.45; vibe(90);
     AU.sfx('hit'); AU.sfx('feather'); feathers(G.bx - 20, G.by);
@@ -236,7 +244,7 @@
   }
   T.corridor = {
     ax: function (o) { return o.x0; },
-    shapes: function (o) { return [{ k: 'band', x0: o.x0, x1: o.x1, f: function (x) { return corrProf(o, x); }, kd: 'haz' }]; },
+    shapes: function (o) { return [{ k: 'band', x0: o.x0, x1: o.x1, f: function (x) { return corrProf(o, x); }, kd: 'haz', nm: true }]; },
     right: function (o) { return o.x1 + 20; },
     draw: function (c, o) {
       var a = Math.max(o.x0, G.camX - 40), b = Math.min(o.x1, G.camX + viewW + 40), top = [], bot = [];
@@ -334,13 +342,13 @@
   T.parasail = {
     shapes: function (o, t) {
       var bx = movX(o, t), px = bx + o.dx;
-      return [{ k: 'r', x: bx - 48, y: SEA - 24, w: 112, h: 28, kd: 'haz' }, { k: 's', x1: bx - 40, y1: SEA - 16, x2: px, y2: o.cy + 60, r: 2.5, kd: 'haz', nm: true },
+      return [{ k: 'r', x: bx - 48, y: SEA - 24, w: 112, h: 28, kd: 'haz' }, { k: 's', x1: bx + 36, y1: SEA - 16, x2: px, y2: o.cy + 60, r: 2.5, kd: 'haz', nm: true },
         { k: 'p', pts: [px - 62, o.cy, px - 40, o.cy - 34, px, o.cy - 44, px + 40, o.cy - 34, px + 62, o.cy], kd: 'haz', nm: true }, { k: 'c', x: px, y: o.cy + 64, r: 13, kd: 'haz', nm: true }];
     },
     right: function (o) { return movX(o, G.t) + o.dx + 80; },
     draw: function (c, o) {
       var bx = movX(o, G.t), px = bx + o.dx;
-      c.strokeStyle = 'rgba(30,30,30,0.85)'; c.lineWidth = 2; c.beginPath(); c.moveTo(bx - 40, SEA - 16); c.lineTo(px, o.cy + 60); c.stroke();
+      c.strokeStyle = 'rgba(30,30,30,0.85)'; c.lineWidth = 2; c.beginPath(); c.moveTo(bx + 36, SEA - 16); c.lineTo(px, o.cy + 60); c.stroke();
       ART.parasail(c, px, o.cy, o.col, o.col2, G.t); ART.speedboat(c, bx, SEA, -1, o.boat, G.t);
     }
   };
@@ -1065,12 +1073,14 @@
   window.addEventListener('pointercancel', function () { ptr = null; pressUp(); });
   window.addEventListener('keydown', function (e) {
     var k = e.key; AU.init();
-    if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') { if (!e.repeat) pressDown(); e.preventDefault(); }
+    if ((k === ' ') && (mode === 'over' || mode === 'done')) { if (!e.repeat) $(mode === 'over' ? 'btnRetry' : 'btnNext').click(); e.preventDefault(); }
+    else if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') { if (!e.repeat) pressDown(); e.preventDefault(); }
     else if (k === 'ArrowDown' || k === 's' || k === 'S') { doDive(); e.preventDefault(); }
     else if (k === 'ArrowRight' || k === 'd' || k === 'D') { doBurst(); e.preventDefault(); }
     else if (k === 'e' || k === 'E' || k === 'Shift') doRoll();
     else if (k === 'p' || k === 'P' || k === 'Escape') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); }
-    else if (k === 'Enter') { if (mode === 'card') $('btnCard').click(); }
+    else if (k === 'Enter') { if (mode === 'card') $('btnCard').click(); else if (mode === 'over') $('btnRetry').click(); else if (mode === 'done') $('btnNext').click(); else if (mode === 'pause') $('btnResume').click(); }
+    else if (k === 'r' || k === 'R') { if (mode === 'over' || mode === 'pause') $('btnRetry').click(); else if (mode === 'done') $('btnDoneRetry').click(); }
   });
   window.addEventListener('keyup', function (e) { var k = e.key; if (k === ' ' || k === 'ArrowUp' || k === 'w' || k === 'W') pressUp(); });
   function btn(id, fn) { var b = $(id); if (!b) return; b.addEventListener('pointerdown', function (e) { e.stopPropagation(); }); b.addEventListener('click', function (e) { e.stopPropagation(); AU.init(); AU.sfx('click'); fn(e); }); }
@@ -1228,12 +1238,12 @@
     for (var p = G.parts.length - 1; p >= 0; p--) { var q = G.parts[p]; q.life -= rdt; if (q.life <= 0) { G.parts.splice(p, 1); continue; } q.x += q.vx * rdt; q.y += q.vy * rdt; if (q.kind === 'drop') q.vy += 900 * rdt; else if (q.kind === 'feather') { q.vy += 60 * rdt; q.vx *= 0.98; } }
     for (var pi = 0; pi < G.pops.length; pi++) { G.pops[pi].life -= rdt; G.pops[pi].y -= 30 * rdt; }
     G.pops = G.pops.filter(function (q2) { return q2.life > 0; });
-    if (G.banner) { G.banner.life -= rdt; if (G.banner.life <= 0) G.banner = null; }
+    if (G.banner) { G.banner.life -= rdt; if (G.banner.life <= 0) G.banner = (G.bq && G.bq.length) ? G.bq.shift() : null; if (G.banner && G.bq && G.bq.length && G.banner.life > 1.6) G.banner.life = 1.6; }
     if (G.tip) { G.tip.life -= rdt; if (G.tip.life <= 0) G.tip = null; }
     if (G.lowBonus && Math.random() < 0.6) part(G.bx - 20, SEA - 2, -G.speed * 0.3, -60 - Math.random() * 80, 0.4, 'rgba(235,250,255,0.85)', 2.5, 'drop');
     if (G.burstT > 0) part(G.bx - 26, G.by + (Math.random() - 0.5) * 14, -200, 0, 0.3, 'rgba(160,240,255,0.8)', 4, 'spark');
     if (L.id === 5 && !G.musicSwitched && G.bx > 21600) { G.musicSwitched = true; AU.music('ghost'); musicInt(); }
-    if (L.id === 18) { var ph = G.prog < 0.3 ? 1 : G.prog < 0.58 ? 2 : G.prog < 0.72 ? 3 : 4; if (ph !== G.phase) { if (G.phase) { var PN = ['', 'Phase 1: rain bands', 'Phase 2: the eyewall', 'The calm eye', 'Phase 3: ESCAPE!']; banner(ph === 3 ? 'Lizye!' : 'SIKLONN', PN[ph], ph === 3 ? '#ffe27a' : '#ff8a7a'); AU.sfx(ph === 3 ? 'bell' : 'thunder'); } G.phase = ph; } }
+    if (L.id === 18) { var ph = G.prog < 0.3 ? 1 : G.prog < 0.58 ? 2 : G.prog < 0.72 ? 3 : 4; if (ph !== G.phase) { if (G.phase) { var PN = ['', 'Phase 1: rain bands', 'Phase 2: the eyewall', 'Phase 3: the calm eye', 'Phase 4: ESCAPE!']; banner(ph === 3 ? 'Lizye!' : 'SIKLONN', PN[ph], ph === 3 ? '#ffe27a' : '#ff8a7a'); AU.sfx(ph === 3 ? 'bell' : 'thunder'); } G.phase = ph; } }
     if (G.bx >= L.len) complete();
   }
 
@@ -1482,8 +1492,9 @@
     txt(G.L.short + (G.L.id === 5 && !G.raceDone ? '  -  RACE ' + ordinal(racePlace()) + ' / 6' : ''), px + pw / 2, py + 24 * u, 13 * u, '#ffffff', 'center');
     if (G.lowBonus) txt('LOW & FAST +12%', px + pw / 2, py + 42 * u, 12 * u, '#9ff0ff', 'center');
     var info = hudInfo(); if (info) txt(info[0], px + pw / 2, py + 42 * u, 12 * u, info[1] || '#e8fbff', 'center');
-    var ew = 140 * u, ex = W - pad - ew - (portrait ? 0 : 96 * u), ey = top + 16 * u;
+    var stackedHUD = false, ew = 140 * u, ex = W - pad - ew - (portrait ? 0 : 96 * u), ey = top + 16 * u;
     if (portrait) ey = top + 56 * u;
+    else if (ex < px + pw + 10 * u) { ex = W - pad - ew; ey = Math.max(top + 16 * u, 54 + 14 + 8 * u); stackedHUD = true; } // 4:3 / narrow: second row under the pause + mute buttons
     c.fillStyle = 'rgba(0,20,40,0.5)'; roundRect(ex, ey - 8 * u, ew, 16 * u, 8 * u); c.fill();
     var ec = G.energy < 25 ? (Math.floor(G.t * 6) % 2 ? '#ff5a3c' : '#ff9d7a') : G.energy < 50 ? '#ffd23a' : '#5ee0a0';
     c.fillStyle = ec; if (G.energy > 1) { roundRect(ex + 2 * u, ey - 6 * u, Math.max(6 * u, (ew - 4 * u) * G.energy / 100), 12 * u, 6 * u); c.fill(); }
@@ -1496,7 +1507,14 @@
     txt('TAIL', ex + G.maxStreamers * 24 * u + 6 * u, ey + 22 * u, 10 * u, 'rgba(255,255,255,0.8)');
     if (G.slipMeter > 0) { c.fillStyle = 'rgba(160,240,255,0.9)'; roundRect(W / 2 - 50 * u, H - 40 * u, 100 * u * Math.min(1, G.slipMeter / 0.7), 8 * u, 4 * u); c.fill(); txt('SLIPSTREAM', W / 2, H - 50 * u, 12 * u, '#9ff0ff', 'center'); }
     if (G.banner) { var b = G.banner, k = Math.min(1, (2 - b.life) * 6), a = Math.min(1, b.life * 2); c.globalAlpha = a; txt(b.text, W / 2, H * 0.3, 44 * u * (0.7 + 0.3 * k), b.col, 'center'); if (b.sub) txt(b.sub, W / 2, H * 0.3 + 38 * u, 15 * u, '#ffffff', 'center'); c.globalAlpha = 1; }
-    if (G.tip) { var tw = Math.min(W - 20, 520 * u), ty = portrait ? H - Math.max(80 * u, offY * 0.6) : H - 70 * u; c.globalAlpha = Math.min(1, G.tip.life * 2); c.fillStyle = 'rgba(0,25,45,0.62)'; roundRect((W - tw) / 2, ty, tw, 34 * u, 17 * u); c.fill(); txt(G.tip.text, W / 2, ty + 17 * u, 14 * u, '#ffffff', 'center'); c.globalAlpha = 1; }
+    if (G.tip) { // tip box: sits under the progress bar (not over the sea line) and wraps to at most 3 lines
+      var tw = Math.min(W - 20, 520 * u), fs = 14 * u, lh = 18 * u; c.font = '900 ' + fs + 'px "Trebuchet MS", "Segoe UI", Roboto, sans-serif';
+      var words = G.tip.text.split(' '), lines = [], cur = '';
+      words.forEach(function (w) { var t2 = cur ? cur + ' ' + w : w; if (cur && c.measureText(t2).width > tw - 28 * u) { lines.push(cur); cur = w; } else cur = t2; });
+      if (cur) lines.push(cur); if (lines.length > 3) { lines.length = 3; lines[2] += '...'; }
+      var bh = 16 * u + lines.length * lh, ty = portrait ? top + 84 * u + 64 * u : top + 8 * u + 56 * u; if (stackedHUD) ty = Math.max(ty, ey + 34 * u);
+      c.globalAlpha = Math.min(1, G.tip.life * 2); c.fillStyle = 'rgba(0,25,45,0.68)'; roundRect((W - tw) / 2, ty, tw, bh, 14 * u); c.fill();
+      lines.forEach(function (ln, i) { txt(ln, W / 2, ty + 8 * u + lh * (i + 0.5), fs, '#ffffff', 'center'); }); c.globalAlpha = 1; }
     if (DEMO) txt('DEMO', pad, H - 16 * u, 12 * u, 'rgba(255,255,255,0.7)');
     setBtnCd('btnBurst', G.burstCd); setBtnCd('btnRoll', G.rollCd);
   }
@@ -1513,7 +1531,7 @@
     if (id === 15) return ['CLIMB ' + Math.round(G.bx / 34) + ' m' + (G.zrest ? '   RESTING' : ''), G.zrest ? '#9ff0a0' : null];
     if (id === 16) return [(G.tide > 0.6 ? 'LOW TIDE' : 'HIGH TIDE') + '   FEINTS ' + G.feints + '   STOLEN ' + G.stolen];
     if (id === 17) return G.sunOn ? [G.zshade ? 'CLOUD SHADE: drain x0.75' : 'MIDDAY SUN: drain x1.6', G.zshade ? '#9ff0ff' : '#ffb15c'] : ['NIGHT: follow the Southern Cross  ' + G.navs + '/' + G.gates, '#cfe0ff'];
-    if (id === 18) return [['', 'CYCLONE 1/3 - RAIN BANDS', 'CYCLONE 2/3 - THE EYEWALL', 'THE CALM EYE', 'CYCLONE 3/3 - ESCAPE!'][G.phase || 1], G.phase === 3 ? '#ffe27a' : '#ff8a7a'];
+    if (id === 18) return [['', 'PHASE 1/4 - RAIN BANDS', 'PHASE 2/4 - THE EYEWALL', 'PHASE 3/4 - THE CALM EYE', 'PHASE 4/4 - ESCAPE!'][G.phase || 1], G.phase === 3 ? '#ffe27a' : '#ff8a7a'];
     return null;
   }
   function setBtnCd(id, k) { var b = $(id); if (b && !b.classList.contains('hidden')) b.style.opacity = k > 0 ? 0.45 : 1; }
@@ -1601,7 +1619,7 @@
     AU.music(G.L.music); AU.setIntensity(1); AU.ambience(G.L.amb);
   }
   function pause() { if (mode !== 'play') return; mode = 'pause'; show('pause'); AU.stopMusic(); input.hold = false; $('btnPauseVibe').textContent = 'VIBRATION: ' + (save.vibe ? 'ON' : 'OFF'); }
-  function resume() { if (mode !== 'pause') return; mode = 'play'; show(null); AU.music(G.musicSwitched ? (G.L.id === 5 ? 'ghost' : G.L.music2 || 'night') : G.L.music); musicInt(); }
+  function resume() { if (mode !== 'pause') return; mode = 'play'; show(null); AU.music(G.L.id === 18 && G.phase === 3 ? 'outer' : G.musicSwitched ? (G.L.id === 5 ? 'ghost' : G.L.music2 || 'night') : G.L.music); musicInt(); }
   function gameOver(reason) {
     if (G.over || G.done) return; G.over = true; G.reason = reason; AU.sfx('lose'); vibe([60, 40, 120]); AU.stopMusic();
     var go = function () { if (!G || !G.over) return; mode = 'over'; show('over'); $('overReason').textContent = reason; $('overStats').innerHTML = statsHTML(); };
@@ -1630,10 +1648,10 @@
     else if (id === 11) t = 'Chicks fed ' + G.fed + ' / ' + G.nests + '  -  Monkeys scared ' + G.scares + '  -  Nests raided ' + G.raids;
     else if (id === 12) t = 'Dolphin boosts ' + G.dolph;
     else if (id === 14) t = 'Style hoops ' + G.hoops + '  -  Full parades ' + G.parades + '  -  Fish stolen ' + G.stolen;
-    else if (id === 15) t = 'Rests on ledges ' + G.rests + '  -  Climbed ' + Math.round(G.L.len / 34) + ' m';
+    else if (id === 15) t = 'Rests on ledges ' + G.rests + '  -  Climbed ' + Math.round(Math.max(0, Math.min(G.L.len, G.bx)) / 34) + ' m' + (G.done ? '' : ' of ' + Math.round(G.L.len / 34));
     else if (id === 16) t = 'Pirate feints ' + G.feints + '  -  Fish stolen ' + G.stolen;
     else if (id === 17) t = 'Southern Cross gates ' + G.navs + ' / ' + G.gates;
-    else if (id === 18) t = 'Survived the cyclone: rain bands, eyewall, the eye and the escape';
+    else if (id === 18) t = G.done ? 'Survived the cyclone: rain bands, eyewall, the eye and the escape' : 'The cyclone won this time: you reached phase ' + (G.phase || 1) + ' of 4 (' + Math.round(G.prog * 100) + '% of the flight)';
     return t ? '<div>' + t + '</div>' : '';
   }
   function showVictory() {
@@ -1678,7 +1696,7 @@
   btn('btnCardBack', function () { mode = 'levels'; buildLevels(); show('levels'); });
   btn('btnPause', pause); btn('btnResume', resume);
   btn('btnQuit', function () { toTitle(); });
-  btn('btnRetry', function () { startLevel(G.L.id); }); btn('btnOverLevels', function () { mode = 'levels'; buildLevels(); show('levels'); });
+  btn('btnRetry', function () { startLevel(G.L.id); }); btn('btnPauseRestart', function () { startLevel(G.L.id); }); btn('btnOverLevels', function () { mode = 'levels'; buildLevels(); show('levels'); });
   btn('btnNext', function () { if (G.L.id >= 18) showVictory(); else openCard(G.L.id + 1); });
   btn('btnVicLevels', function () { mode = 'levels'; buildLevels(); show('levels'); }); btn('btnVicTitle', function () { toTitle(); }); btn('btnDoneRetry', function () { startLevel(G.L.id); }); btn('btnDoneLevels', function () { mode = 'levels'; buildLevels(); show('levels'); });
   btn('btnSound', function () { save.mute = !save.mute; AU.setMuted(save.mute); writeSave(); refreshTitle(); });
