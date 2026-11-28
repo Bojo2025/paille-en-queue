@@ -114,8 +114,10 @@
   }
   function addScore(v) { G.score += Math.round(v * G.mult); }
   function catchFish(o, x, y) {
-    o.dead = true; if (o.type === 'deepFish') { G.deep++; pop(x, y - 30, 'Deep fish!', '#9ff0ff', 14); } else G.fish++; G.energy = Math.min(100, G.energy + 10); addScore(10); addCombo(1);
-    AU.sfx('fish'); sparkle(x, y, '#cfefff', 6); pop(x, y - 14, '+' + 10 * G.mult, '#e8fbff', 15);
+    var spc = o.sp ? SPECIES[o.sp] : null, en = spc ? spc.energy : 10, pts = spc ? spc.pts : 10;
+    o.dead = true; if (o.type === 'deepFish') { G.deep++; pop(x, y - 30, 'Deep fish!', '#9ff0ff', 14); } else G.fish++; G.energy = Math.min(100, G.energy + en); addScore(pts); addCombo(1);
+    if (spc) { G.species = G.species || {}; G.species[o.sp] = (G.species[o.sp] || 0) + 1; if (spc.big) pop(x, y - 32, spc.name + '! +' + en + ' energy', spc.col, 15); }
+    AU.sfx('fish'); sparkle(x, y, spc ? spc.col : '#cfefff', spc && spc.big ? 12 : 6); pop(x, y - 14, '+' + pts * G.mult, spc ? spc.col : '#e8fbff', 15);
     if (G.L.id === 5 && !G.raceDone) G.fishBoost = 1.0;
     if (G.L.nest && G.carry < 3) { G.carry++; pop(x, y - 34, 'Carrying ' + G.carry + '/3', '#ffe27a', 13); }
   }
@@ -1029,6 +1031,18 @@
   };
   function mkLive(o) { o.def = T[o.type]; o.t0 = G.t; o.ax = 0; o.act = true; G.act.push(o); return o; }
 
+  // ---------------- fish species (v1.0.0) ----------------
+  // energy/points per catch for the new species; the classic fish gives +10 energy, 10 points.
+  var SPECIES = {
+    sardine:    { name: 'Sardinn', col: '#e6f2ff', energy: 10, pts: 15, hit: 0.85 },
+    bonito:     { name: 'Bonit', col: '#9cc8ff', energy: 12, pts: 15, hit: 0.9 },
+    dorado:     { name: 'Dorad', col: '#ffd23a', energy: 20, pts: 30, hit: 1.3, big: true },
+    redsnapper: { name: 'Vyey Rouz', col: '#ff8a7a', energy: 18, pts: 25, hit: 1.25, big: true }
+  };
+  ['fishLeap', 'flyFish', 'fishCorr', 'hoverFish', 'mirrorFish', 'fishCanyon'].forEach(function (k) {
+    var f = T[k].shapes; T[k].shapes = function (o, t) { var r = f.call(this, o, t); if (o.sp) for (var i = 0; i < r.length; i++) if (r[i].kd === 'fish') r[i].r *= SPECIES[o.sp].hit; return r; };
+  });
+
   // ---------------- input ----------------
   var ptr = null;
   function pressDown() { if (mode !== 'play') return; if (!input.hold) input.press = true; input.hold = true; }
@@ -1312,7 +1326,7 @@
     c.restore();
     var lg = c.createRadialGradient(lampX, lampY, 2, lampX, lampY, 30); lg.addColorStop(0, 'rgba(255,250,210,1)'); lg.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = lg; c.fillRect(lampX - 30, lampY - 30, 60, 60);
   }
-  function eachLayer(layer) { for (var i = 0; i < G.act.length; i++) { var o = G.act[i]; if (!o.dead && o.def && o.def.draw && (o.def.layer === undefined ? 1 : o.def.layer) === layer) o.def.draw(c, o); } }
+  function eachLayer(layer) { for (var i = 0; i < G.act.length; i++) { var o = G.act[i]; if (!o.dead && o.def && o.def.draw && (o.def.layer === undefined ? 1 : o.def.layer) === layer) { ART.curSp = o.sp || null; o.def.draw(c, o); ART.curSp = null; } } }
   function render() {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!G || mode === 'title' || mode === 'levels' || mode === 'how' || mode === 'victory') { drawTitle(); return; }

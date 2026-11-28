@@ -84,20 +84,41 @@
   };
 
   // ---------------- fish ----------------
+  // fish species: the classic silver-blue fish plus four new species (v1.0.0). R.curSp is set by the
+  // game while it draws a fish entity, so every fish draw (leaping, flying, hovering, mirrored) picks it up.
+  R.SPECIES = {
+    sardine:    { size: 0.72, back: '#2c6aa6', mid: '#dce8f3', belly: '#ffffff', wing: 'rgba(200,225,250,0.9)', wag: 30 },
+    bonito:     { size: 0.86, back: '#16306a', mid: '#5f93cc', belly: '#e9f0fa', wing: 'rgba(120,170,230,0.85)', wag: 24, stripes: '#1b3b73' },
+    dorado:     { size: 1.45, back: '#1f9a58', mid: '#ffd23a', belly: '#fff3a6', wing: 'rgba(255,225,120,0.85)', wag: 14, spots: '#2b7fd9', crest: true },
+    redsnapper: { size: 1.30, back: '#a8141f', mid: '#ff5444', belly: '#ffc4ad', wing: 'rgba(255,150,130,0.85)', wag: 15, spots: '#ffe9e2' }
+  };
+  R.curSp = null;
   R.fish = function (c, x, y, ang, size, deep, t) {
-    c.save(); c.translate(x, y); c.rotate(ang || 0); var s = size || 1; c.scale(s, s);
+    var sp = !deep && R.curSp ? R.SPECIES[R.curSp] : null;
+    c.save(); c.translate(x, y); c.rotate(ang || 0); var s = (size || 1) * (sp ? sp.size : 1); c.scale(s, s);
     if (deep) { c.globalAlpha = 0.55; }
-    var g = c.createLinearGradient(0, -6, 0, 6); g.addColorStop(0, deep ? '#1b4a63' : '#4b8fb5'); g.addColorStop(0.5, deep ? '#3d7c96' : '#cfe8f5'); g.addColorStop(1, deep ? '#2a5d73' : '#f4fbff');
-    c.fillStyle = g; ell(c, 0, 0, 12, 5.2); c.fill();
-    var wag = Math.sin((t || 0) * 18) * 3;
+    var g = c.createLinearGradient(0, -6, 0, 6);
+    if (sp) { g.addColorStop(0, sp.back); g.addColorStop(0.5, sp.mid); g.addColorStop(1, sp.belly); }
+    else { g.addColorStop(0, deep ? '#1b4a63' : '#4b8fb5'); g.addColorStop(0.5, deep ? '#3d7c96' : '#cfe8f5'); g.addColorStop(1, deep ? '#2a5d73' : '#f4fbff'); }
+    c.fillStyle = g;
+    if (sp && sp.crest) { c.beginPath(); c.moveTo(-11, -1); c.quadraticCurveTo(0, -9, 10, -5); c.quadraticCurveTo(13, -1, 11, 2); c.quadraticCurveTo(0, 6.5, -11, 1); c.closePath(); c.fill(); }
+    else { ell(c, 0, 0, 12, 5.2); c.fill(); }
+    var wag = Math.sin((t || 0) * (sp ? sp.wag : 18)) * 3;
     poly(c, [-10, 0, -19, -6 + wag, -18, 6 + wag]); c.fill();
+    if (sp) {
+      c.fillStyle = sp.back; poly(c, [-4, -4.6, 3, -7.5, 6, -4.2]); c.fill(); // dorsal fin
+      if (sp.stripes) { c.strokeStyle = sp.stripes; c.lineWidth = 1.1; for (var i = -5; i <= 5; i += 3.3) { c.beginPath(); c.moveTo(i - 2, 1); c.lineTo(i + 2, 3.6); c.stroke(); } }
+      if (sp.spots) { c.fillStyle = sp.spots; [[-5, -1.5], [-1, -2.6], [3, -1], [-3, 1.4], [1.5, 1.8]].forEach(function (q) { ell(c, q[0], q[1], 0.9, 0.9); c.fill(); }); }
+    }
     c.fillStyle = '#0b1a24'; ell(c, 7, -1.2, 1.4, 1.4); c.fill();
     if (!deep) { c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-6, -1); c.lineTo(6, -2); c.stroke(); }
+    if (sp) { c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 0.8; ell(c, 0, 0, 12, 5.2); if (!sp.crest) c.stroke(); }
     c.restore();
   };
   R.flyingFish = function (c, x, y, t) {
-    c.save(); c.translate(x, y);
-    c.fillStyle = 'rgba(160,210,240,0.85)'; var fw = Math.sin(t * 30) * 2;
+    var sp = R.curSp ? R.SPECIES[R.curSp] : null, k = sp ? sp.size : 1;
+    c.save(); c.translate(x, y); c.scale(k, k);
+    c.fillStyle = sp ? sp.wing : 'rgba(160,210,240,0.85)'; var fw = Math.sin(t * 30) * 2;
     poly(c, [2, -1, -8, -11 - fw, -10, -1]); c.fill();
     c.restore(); R.fish(c, x, y, 0, 0.9, false, t);
   };
